@@ -30,7 +30,12 @@ const pinjamanSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    required: [true, 'status wajib diisi'],
+    enum: {
+      values: ['belum lunas', 'lunas'],
+      message: 'status harus salah satu dari: belum lunas, lunas',
+    },
+    default: 'belum lunas',
+    lowercase: true,
     trim: true,
   },
   jaminan: {
@@ -41,6 +46,11 @@ const pinjamanSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Petugas',
     required: [true, 'petugasId wajib diisi'],
+  },
+  userId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null,
   },
   createdAt: {
     type: Date,

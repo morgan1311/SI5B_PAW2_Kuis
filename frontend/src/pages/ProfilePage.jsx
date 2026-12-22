@@ -16,7 +16,7 @@ import { decodeJwtPayload, isTokenExpired, maskToken } from '@/utils/tokenStorag
 
 export default function ProfilePage() {
   const navigate = useNavigate();
-  const { user, token, logout, refreshProfile, isAdmin } = useAuth();
+  const { user, token, logout, refreshProfile, isPetugas } = useAuth();
   const [copied, setCopied] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -108,24 +108,33 @@ export default function ProfilePage() {
               <div className="kv-item">
                 <dt className="kv-label">Hak Hapus Data (DELETE)</dt>
                 <dd className="kv-value">
-                  {isAdmin
-                    ? 'Diizinkan (Admin)'
-                    : 'Tidak diizinkan — khusus Admin (API mengembalikan 403)'}
+                  {isPetugas
+                    ? 'Diizinkan (Petugas)'
+                    : 'Tidak diizinkan — khusus Petugas (API mengembalikan 403)'}
                 </dd>
               </div>
-              <div className="kv-item">
-                <dt className="kv-label">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                    <MapPin size={13} aria-hidden="true" />
-                    Alamat Domisili
-                  </span>
-                </dt>
-                <dd className="kv-value">
-                  {user?.alamat
-                    ? `${user.alamat.jalan}, ${user.alamat.kota} ${user.alamat.kodePos}`
-                    : '-'}
-                </dd>
-              </div>
+              {user?.role === 'petugas' ? (
+                <div className="kv-item">
+                  <dt className="kv-label">Kode Petugas</dt>
+                  <dd className="kv-value">
+                    <span className="code-chip mono">{user?.kode || '-'}</span>
+                  </dd>
+                </div>
+              ) : (
+                <div className="kv-item">
+                  <dt className="kv-label">
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                      <MapPin size={13} aria-hidden="true" />
+                      Alamat Domisili
+                    </span>
+                  </dt>
+                  <dd className="kv-value">
+                    {user?.alamat
+                      ? `${user.alamat.jalan}, ${user.alamat.kota} ${user.alamat.kodePos}`
+                      : '-'}
+                  </dd>
+                </div>
+              )}
             </dl>
           </div>
         </article>
@@ -202,7 +211,7 @@ export default function ProfilePage() {
           </article>
 
           <Link to="/pinjaman" className="btn btn-primary" style={{ width: '100%' }}>
-            Kelola Data Pinjaman (CRUD)
+            {isPetugas ? 'Kelola Data Pinjaman' : 'Lihat Pinjaman Saya'}
           </Link>
         </div>
       </section>

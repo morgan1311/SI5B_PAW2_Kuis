@@ -3,7 +3,7 @@ const { errorHttp } = require('../middlewares/errorHandler');
 
 exports.create = async (req, res, next) => {
   try {
-    const allowedFields = ['noPinjaman', 'namaAnggota', 'jumlah', 'status', 'petugasId'];
+    const allowedFields = ['noPinjaman', 'jumlah', 'petugasId'];
     const data = {};
 
     for (const field of allowedFields) {
@@ -11,6 +11,13 @@ exports.create = async (req, res, next) => {
         data[field] = req.body[field];
       }
     }
+
+    // Satukan identitas anggota dengan akun user yang sedang login
+    data.userId = req.user.id;
+    data.namaAnggota = req.user.namaLengkap || req.body.namaAnggota;
+
+    // Status pinjaman terisi otomatis saat anggota mengajukan (tidak dapat diisi manual)
+    data.status = 'belum lunas';
 
     if (req.body.jaminan !== undefined) {
       if (req.body.jaminan && typeof req.body.jaminan === 'object' && !Array.isArray(req.body.jaminan)) {
@@ -35,6 +42,11 @@ exports.getAll = async (req, res, next) => {
     const filter = {};
     if (req.query.status !== undefined) {
       filter.status = req.query.status;
+    }
+
+    // Anggota hanya boleh melihat daftar pinjaman miliknya sendiri
+    if (req.user?.role === 'anggota') {
+      filter.userId = req.user.id;
     }
 
     let query = Pinjaman.find(filter);
@@ -66,6 +78,9 @@ exports.getById = async (req, res, next) => {
     if (!data) {
       return next(errorHttp(404, 'Data tidak ditemukan'));
     }
+    if (req.user?.role === 'anggota' && String(data.userId || '') !== String(req.user.id)) {
+      return next(errorHttp(403, 'Akses dilarang: Anda hanya dapat melihat data pinjaman milik sendiri.'));
+    }
     res.status(200).json(data);
   } catch (err) {
     next(err);
@@ -74,9 +89,32 @@ exports.getById = async (req, res, next) => {
 
 exports.update = async (req, res, next) => {
   try {
+    const allowedFields = ['noPinjaman', 'namaAnggota', 'jumlah', 'petugasId'];
+    if (req.user?.role === 'petugas') {
+      allowedFields.push('status');
+    }
+
+    const updateData = {};
+    for (const field of allowedFields) {
+      if (req.body?.[field] !== undefined) {
+        updateData[field] = req.body[field];
+      }
+    }
+
+    if (req.body?.jaminan !== undefined) {
+      if (req.body.jaminan && typeof req.body.jaminan === 'object' && !Array.isArray(req.body.jaminan)) {
+        updateData.jaminan = {
+          jenis: req.body.jaminan.jenis,
+          keterangan: req.body.jaminan.keterangan,
+        };
+      } else {
+        updateData.jaminan = req.body.jaminan;
+      }
+    }
+
     const data = await Pinjaman.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      updateData,
       { returnDocument: 'after', runValidators: true }
     );
     if (!data) return next(errorHttp(404, 'Data tidak ditemukan'));

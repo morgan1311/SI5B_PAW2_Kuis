@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Eye } from 'lucide-react';
-import { petugasApi, pinjamanApi } from '@/services/api';
+import { isRequestCanceled, petugasApi, pinjamanApi } from '@/services/api';
 import { formatDate, formatRupiah } from '@/utils/format';
 import StatusBadge from '@/components/StatusBadge';
 import LoadingState from '@/components/LoadingState';
@@ -24,13 +24,16 @@ export default function PetugasDetailPage() {
           petugasApi.getById(id, signal),
           pinjamanApi.getAll({}, signal),
         ]);
+        if (signal?.aborted) return;
         setPetugas(petugasData);
         setPinjamanList(Array.isArray(pinjamanData) ? pinjamanData : []);
       } catch (err) {
-        if (err.name === 'CanceledError' || err.name === 'AbortError') return;
+        if (signal?.aborted || isRequestCanceled(err)) return;
         setError(err.message || 'Gagal memuat detail petugas.');
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
     },
     [id]

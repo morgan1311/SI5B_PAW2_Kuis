@@ -47,14 +47,32 @@ const userSchema = new mongoose.Schema({
   role: {
     type: String,
     enum: {
-      values: ['anggota', 'petugas', 'admin'],
-      message: 'Role harus salah satu dari: anggota, petugas, admin',
+      values: ['anggota', 'petugas'],
+      message: 'Role harus salah satu dari: anggota, petugas',
     },
     default: 'anggota',
   },
+  kode: {
+    type: String,
+    trim: true,
+    uppercase: true,
+    unique: true,
+    sparse: true,
+    required: [
+      function () {
+        return this.role === 'petugas';
+      },
+      'kode wajib diisi untuk role petugas',
+    ],
+  },
   alamat: {
     type: alamatSchema,
-    required: [true, 'alamat wajib diisi'],
+    required: [
+      function () {
+        return this.role === 'anggota';
+      },
+      'alamat wajib diisi untuk role anggota',
+    ],
   },
   createdAt: {
     type: Date,

@@ -25,7 +25,7 @@ Proyek frontend React + Vite untuk mengonsumsi RESTful API Tugas 3/UTS **Koperas
   - Penyimpanan token JWT di `localStorage` (`src/utils/tokenStorage.js`) & verifikasi sesi `GET /api/auth/me` via `AuthContext`.
   - **Protected Route** (`ProtectedRoute.jsx`) melindungi `/pinjaman/tambah`, `/pinjaman/:id/edit`, dan `/profil`.
   - Halaman **Profil & Sesi JWT** (`/profil`) menampilkan info akun, role RBAC, masa berlaku token, salin Bearer token, dan payload decoded.
-  - **CRUD lengkap** pada Pinjaman & Petugas dengan **Hapus khusus Admin** (divalidasi di frontend UI dan diproteksi middleware `requireRole('admin')` di backend).
+  - **CRUD lengkap** pada Pinjaman & Petugas dengan **Hapus khusus Petugas** (divalidasi di frontend UI dan diproteksi middleware `requireRole('petugas')` di backend).
 
 ## Struktur Folder
 ```text

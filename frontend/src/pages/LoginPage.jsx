@@ -126,7 +126,7 @@ export default function LoginPage() {
                 id="login-email"
                 type="email"
                 className={`input${getError('email') ? ' is-invalid' : ''}`}
-                placeholder="admin@koperasi.id"
+                placeholder="petugas@koperasi.id"
                 autoComplete="email"
                 value={values.email}
                 onChange={(e) => {
@@ -205,13 +205,13 @@ export default function LoginPage() {
                   <span className="config-val">Lihat daftar data saja</span>
                 </div>
                 <div className="config-row">
-                  <span className="config-key">Anggota / Petugas</span>
-                  <span className="config-val">Lihat, Tambah &amp; Edit data</span>
+                  <span className="config-key">Anggota (User)</span>
+                  <span className="config-val">Ajukan &amp; lihat pinjaman sendiri</span>
                 </div>
                 <div className="config-row">
-                  <span className="config-key">Admin</span>
+                  <span className="config-key">Petugas</span>
                   <span className="config-val" style={{ color: 'var(--brand-800)' }}>
-                    CRUD Lengkap + Hapus Data
+                    Konfirmasi, Edit &amp; Hapus Data
                   </span>
                 </div>
               </div>
@@ -220,7 +220,8 @@ export default function LoginPage() {
                 <Link to="/register" style={{ color: 'var(--brand-700)', fontWeight: 600 }}>
                   Registrasi Akun
                 </Link>{' '}
-                dengan memilih peran <strong>admin</strong> maupun <strong>anggota/petugas</strong>.
+                dengan memilih peran <strong>petugas</strong> (akses penuh) maupun{' '}
+                <strong>anggota</strong>.
               </p>
             </div>
           </article>

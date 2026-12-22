@@ -1,15 +1,18 @@
 import { useEffect } from 'react';
-import { AlertTriangle, Trash2, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Trash2, X } from 'lucide-react';
 
 export default function ConfirmDialog({
   open,
   title = 'Konfirmasi Hapus Data',
   description = 'Data yang sudah dihapus tidak dapat dikembalikan.',
   confirmLabel = 'Ya, Hapus Data',
+  loadingLabel = 'Memproses...',
+  tone = 'danger',
   loading = false,
   onConfirm,
   onCancel,
 }) {
+  const isPrimary = tone === 'primary';
   useEffect(() => {
     if (!open) return undefined;
     const handleKeyDown = (e) => {
@@ -41,8 +44,12 @@ export default function ConfirmDialog({
       >
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span className="state-icon error" style={{ width: '40px', height: '40px' }} aria-hidden="true">
-              <AlertTriangle size={20} />
+            <span
+              className={`state-icon ${isPrimary ? 'brand' : 'error'}`}
+              style={{ width: '40px', height: '40px' }}
+              aria-hidden="true"
+            >
+              {isPrimary ? <CheckCircle2 size={20} /> : <AlertTriangle size={20} />}
             </span>
             <h2 id="confirm-dialog-title" className="card-title">
               {title}
@@ -73,12 +80,16 @@ export default function ConfirmDialog({
           </button>
           <button
             type="button"
-            className="btn btn-danger"
+            className={`btn ${isPrimary ? 'btn-primary' : 'btn-danger'}`}
             onClick={onConfirm}
             disabled={loading}
           >
-            <Trash2 size={16} aria-hidden="true" />
-            <span>{loading ? 'Menghapus...' : confirmLabel}</span>
+            {isPrimary ? (
+              <CheckCircle2 size={16} aria-hidden="true" />
+            ) : (
+              <Trash2 size={16} aria-hidden="true" />
+            )}
+            <span>{loading ? loadingLabel : confirmLabel}</span>
           </button>
         </div>
       </div>

@@ -33,10 +33,24 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+export function isRequestCanceled(error) {
+  return Boolean(
+    axios.isCancel(error) ||
+      error?.code === 'ERR_CANCELED' ||
+      error?.name === 'CanceledError' ||
+      error?.name === 'AbortError'
+  );
+}
+
 // Response Interceptor: normalisasi pesan error dan tangani 401 otomatis
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
+    // Jangan ubah error pembatalan request (AbortController / navigasi halaman / React StrictMode)
+    if (isRequestCanceled(error)) {
+      return Promise.reject(error);
+    }
+
     const status = error.response?.status;
     const data = error.response?.data;
     const requestUrl = String(error.config?.url || '');
@@ -61,6 +75,8 @@ apiClient.interceptors.response.use(
           : error.message || 'Terjadi kesalahan saat menghubungi server.');
 
     const normalized = new Error(message);
+    normalized.name = error.name || 'Error';
+    normalized.code = error.code;
     normalized.status = status;
     normalized.detail = data?.detail || null;
     normalized.response = error.response;

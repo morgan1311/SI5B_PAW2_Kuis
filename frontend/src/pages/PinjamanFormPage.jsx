@@ -4,15 +4,18 @@ import {
   AlertTriangle,
   ArrowLeft,
   Code2,
+  Info,
   Landmark,
   RotateCcw,
   Save,
   Shield,
 } from 'lucide-react';
-import { petugasApi, pinjamanApi } from '@/services/api';
+import { useAuth } from '@/context/AuthContext';
+import { isRequestCanceled, petugasApi, pinjamanApi } from '@/services/api';
 import { formatRupiah } from '@/utils/format';
 import { hasErrors, validatePinjamanForm } from '@/utils/validation';
 import FormField from '@/components/FormField';
+import StatusBadge from '@/components/StatusBadge';
 import LoadingState from '@/components/LoadingState';
 import ErrorState from '@/components/ErrorState';
 
@@ -20,7 +23,7 @@ const EMPTY_FORM = {
   noPinjaman: '',
   namaAnggota: '',
   jumlah: '',
-  status: 'diajukan',
+  status: 'belum lunas',
   petugasId: '',
   jaminan: {
     jenis: '',
@@ -32,6 +35,8 @@ export default function PinjamanFormPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const { user, isPetugas } = useAuth();
+  const showStatusField = isEdit && isPetugas;
 
   const [values, setValues] = useState(EMPTY_FORM);
   const [petugasList, setPetugasList] = useState([]);
@@ -46,6 +51,9 @@ export default function PinjamanFormPage() {
     async (signal) => {
       setLoadingInit(true);
       setInitError(null);
+      setServerError(null);
+      setTouched({});
+      setSubmitted(false);
       try {
         const requests = [petugasApi.getAll(signal)];
         if (isEdit) {
@@ -53,6 +61,7 @@ export default function PinjamanFormPage() {
         }
 
         const [petugasData, detailData] = await Promise.all(requests);
+        if (signal?.aborted) return;
         setPetugasList(Array.isArray(petugasData) ? petugasData : []);
 
         if (isEdit && detailData) {
@@ -65,27 +74,33 @@ export default function PinjamanFormPage() {
             noPinjaman: detailData.noPinjaman || '',
             namaAnggota: detailData.namaAnggota || '',
             jumlah: detailData.jumlah !== undefined ? String(detailData.jumlah) : '',
-            status: detailData.status || 'diajukan',
+            status:
+              String(detailData.status || '').trim().toLowerCase() === 'lunas'
+                ? 'lunas'
+                : 'belum lunas',
             petugasId: refId,
             jaminan: {
               jenis: detailData.jaminan?.jenis || '',
               keterangan: detailData.jaminan?.keterangan || '',
             },
           });
-        } else if (!isEdit && Array.isArray(petugasData) && petugasData.length > 0) {
-          setValues((prev) => ({
-            ...prev,
-            petugasId: prev.petugasId || petugasData[0]._id,
-          }));
+        } else if (!isEdit) {
+          setValues({
+            ...EMPTY_FORM,
+            namaAnggota: user?.namaLengkap || '',
+            petugasId: Array.isArray(petugasData) && petugasData.length > 0 ? petugasData[0]._id : '',
+          });
         }
       } catch (err) {
-        if (err.name === 'CanceledError' || err.name === 'AbortError') return;
+        if (signal?.aborted || isRequestCanceled(err)) return;
         setInitError(err.message || 'Gagal menyiapkan data formulir.');
       } finally {
-        setLoadingInit(false);
+        if (!signal?.aborted) {
+          setLoadingInit(false);
+        }
       }
     },
-    [id, isEdit]
+    [id, isEdit, user?.namaLengkap]
   );
 
   useEffect(() => {
@@ -94,7 +109,10 @@ export default function PinjamanFormPage() {
     return () => controller.abort();
   }, [loadInitialData]);
 
-  const allErrors = useMemo(() => validatePinjamanForm(values), [values]);
+  const allErrors = useMemo(
+    () => validatePinjamanForm(values, { validateStatus: showStatusField }),
+    [values, showStatusField]
+  );
 
   const getError = (key) => {
     if (submitted || touched[key]) return allErrors[key];
@@ -128,6 +146,7 @@ export default function PinjamanFormPage() {
     } else {
       setValues({
         ...EMPTY_FORM,
+        namaAnggota: user?.namaLengkap || '',
         petugasId: petugasList[0]?._id || '',
       });
     }
@@ -140,7 +159,7 @@ export default function PinjamanFormPage() {
     noPinjaman: values.noPinjaman.trim(),
     namaAnggota: values.namaAnggota.trim(),
     jumlah: values.jumlah ? Number(values.jumlah) : 0,
-    status: values.status,
+    ...(showStatusField ? { status: values.status } : {}),
     jaminan: {
       jenis: values.jaminan.jenis.trim(),
       keterangan: values.jaminan.keterangan.trim(),
@@ -257,6 +276,29 @@ export default function PinjamanFormPage() {
                 </div>
               )}
 
+              {!showStatusField && (
+                <div className="alert-box info" role="note">
+                  <Info size={17} aria-hidden="true" />
+                  <span>
+                    {isEdit ? (
+                      <>
+                        Status saat ini:{' '}
+                        <StatusBadge status={values.status} />. Perubahan status menjadi{' '}
+                        <strong>Lunas</strong> hanya dapat dikonfirmasi oleh{' '}
+                        <strong>Petugas</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Status pinjaman akan terisi otomatis sebagai{' '}
+                        <strong>Belum Lunas</strong> dan hanya berubah menjadi{' '}
+                        <strong>Lunas</strong> setelah dikonfirmasi oleh{' '}
+                        <strong>Petugas</strong>.
+                      </>
+                    )}
+                  </span>
+                </div>
+              )}
+
               <div className="form-grid-2">
                 <FormField
                   id="pinj-no"
@@ -285,6 +327,11 @@ export default function PinjamanFormPage() {
                   label="Nama Anggota"
                   required
                   error={getError('namaAnggota')}
+                  helper={
+                    !isEdit
+                      ? 'Terisi otomatis dari akun anggota Anda yang sedang login.'
+                      : undefined
+                  }
                 >
                   <input
                     id="pinj-anggota"
@@ -292,10 +339,17 @@ export default function PinjamanFormPage() {
                     className={`input${getError('namaAnggota') ? ' is-invalid' : ''}`}
                     placeholder="Contoh: Budi Santoso"
                     value={values.namaAnggota}
+                    readOnly={!isEdit}
                     onChange={(e) => handleChange('namaAnggota', e.target.value)}
                     onBlur={() => markTouched('namaAnggota')}
                     aria-invalid={Boolean(getError('namaAnggota'))}
-                    aria-describedby={getError('namaAnggota') ? 'pinj-anggota-error' : undefined}
+                    aria-describedby={
+                      getError('namaAnggota')
+                        ? 'pinj-anggota-error'
+                        : !isEdit
+                          ? 'pinj-anggota-helper'
+                          : undefined
+                    }
                   />
                 </FormField>
 
@@ -304,6 +358,7 @@ export default function PinjamanFormPage() {
                   label="Jumlah Pinjaman (Rp)"
                   required
                   error={getError('jumlah')}
+                  className={showStatusField ? undefined : 'span-2'}
                   helper={
                     Number(values.jumlah) >= 0 && values.jumlah !== ''
                       ? `Terbaca: ${formatRupiah(values.jumlah)}`
@@ -327,25 +382,26 @@ export default function PinjamanFormPage() {
                   />
                 </FormField>
 
-                <FormField
-                  id="pinj-status"
-                  label="Status Pinjaman"
-                  required
-                  error={getError('status')}
-                >
-                  <select
+                {showStatusField && (
+                  <FormField
                     id="pinj-status"
-                    className={`select${getError('status') ? ' is-invalid' : ''}`}
-                    value={values.status}
-                    onChange={(e) => handleChange('status', e.target.value)}
-                    onBlur={() => markTouched('status')}
-                    aria-invalid={Boolean(getError('status'))}
+                    label="Status Pinjaman"
+                    required
+                    error={getError('status')}
                   >
-                    <option value="diajukan">Diajukan</option>
-                    <option value="disetujui">Disetujui</option>
-                    <option value="lunas">Lunas</option>
-                  </select>
-                </FormField>
+                    <select
+                      id="pinj-status"
+                      className={`select${getError('status') ? ' is-invalid' : ''}`}
+                      value={values.status}
+                      onChange={(e) => handleChange('status', e.target.value)}
+                      onBlur={() => markTouched('status')}
+                      aria-invalid={Boolean(getError('status'))}
+                    >
+                      <option value="belum lunas">Belum Lunas</option>
+                      <option value="lunas">Lunas</option>
+                    </select>
+                  </FormField>
+                )}
 
                 <FormField
                   id="pinj-petugas"
@@ -379,7 +435,30 @@ export default function PinjamanFormPage() {
                   <span>Data Jaminan (State Bersarang: jaminan.*)</span>
                 </legend>
 
-                <div className="form-grid-2">
+                {!showStatusField && (
+                <div className="alert-box info" role="note">
+                  <Info size={17} aria-hidden="true" />
+                  <span>
+                    {isEdit ? (
+                      <>
+                        Status saat ini:{' '}
+                        <StatusBadge status={values.status} />. Perubahan status menjadi{' '}
+                        <strong>Lunas</strong> hanya dapat dikonfirmasi oleh{' '}
+                        <strong>Petugas</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Status pinjaman akan terisi otomatis sebagai{' '}
+                        <strong>Belum Lunas</strong> dan hanya berubah menjadi{' '}
+                        <strong>Lunas</strong> setelah dikonfirmasi oleh{' '}
+                        <strong>Petugas</strong>.
+                      </>
+                    )}
+                  </span>
+                </div>
+              )}
+
+              <div className="form-grid-2">
                   <FormField
                     id="pinj-jaminan-jenis"
                     label="Jenis Jaminan"

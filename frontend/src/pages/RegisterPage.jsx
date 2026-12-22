@@ -23,6 +23,7 @@ const INITIAL_FORM = {
   email: '',
   noTelepon: '',
   peran: 'anggota',
+  kode: '',
   password: '',
   konfirmasiPassword: '',
   alamat: {
@@ -46,6 +47,7 @@ export default function RegisterPage() {
   const [serverError, setServerError] = useState(null);
   const [registeredData, setRegisteredData] = useState(null);
 
+  const isPetugasRole = values.peran === 'petugas';
   const allErrors = useMemo(() => validateRegisterForm(values), [values]);
   const passwordStrength = useMemo(
     () => getPasswordStrength(values.password),
@@ -107,11 +109,17 @@ export default function RegisterPage() {
       noTelepon: values.noTelepon.trim().replace(/[\s-]/g, ''),
       password: values.password,
       role: values.peran,
-      alamat: {
-        jalan: values.alamat.jalan.trim(),
-        kota: values.alamat.kota.trim(),
-        kodePos: values.alamat.kodePos.trim(),
-      },
+      ...(isPetugasRole
+        ? {
+            kode: values.kode.trim().toUpperCase(),
+          }
+        : {
+            alamat: {
+              jalan: values.alamat.jalan.trim(),
+              kota: values.alamat.kota.trim(),
+              kodePos: values.alamat.kodePos.trim(),
+            },
+          }),
     };
 
     setSubmitting(true);
@@ -133,8 +141,9 @@ export default function RegisterPage() {
     email: values.email,
     noTelepon: values.noTelepon,
     role: values.peran,
+    ...(isPetugasRole ? { kode: values.kode } : {}),
     password: values.password ? '•'.repeat(Math.min(values.password.length, 10)) : '',
-    alamat: values.alamat,
+    ...(isPetugasRole ? {} : { alamat: values.alamat }),
     setujuSyarat: values.setujuSyarat,
   };
 
@@ -146,10 +155,9 @@ export default function RegisterPage() {
           <p className="page-description">
             Formulir pendaftaran akun terhubung ke{' '}
             <code className="mono">POST /api/auth/register</code> (Axios + bcrypt + JWT)
-            dengan validasi sisi klien dan state bersarang{' '}
-            <code className="mono">alamat.jalan</code>,{' '}
-            <code className="mono">alamat.kota</code>, dan{' '}
-            <code className="mono">alamat.kodePos</code>.
+            dengan validasi sisi klien. State bersarang{' '}
+            <code className="mono">alamat.*</code> hanya diperlukan untuk peran{' '}
+            <strong>Anggota</strong>.
           </p>
         </div>
         <Link to="/login" className="btn btn-secondary">
@@ -218,7 +226,7 @@ export default function RegisterPage() {
                 label="Peran Akun (Role RBAC)"
                 required
                 error={getError('peran')}
-                helper="Pilih Admin untuk pengujian hak hapus data."
+                helper="Pilih Petugas untuk akses penuh & hak hapus data."
               >
                 <select
                   id="reg-peran"
@@ -229,10 +237,32 @@ export default function RegisterPage() {
                   aria-invalid={Boolean(getError('peran'))}
                 >
                   <option value="anggota">Anggota Koperasi (Tanpa Hapus)</option>
-                  <option value="petugas">Petugas (Tanpa Hapus)</option>
-                  <option value="admin">Admin (Akses Hapus Penuh)</option>
+                  <option value="petugas">Petugas (Akses Penuh)</option>
                 </select>
               </FormField>
+
+              {isPetugasRole && (
+                <FormField
+                  id="reg-kode"
+                  label="Kode Petugas"
+                  required
+                  error={getError('kode')}
+                  helper="Otomatis huruf kapital (contoh: PTG01). Disimpan ke akun & data petugas di MongoDB."
+                  className="span-2"
+                >
+                  <input
+                    id="reg-kode"
+                    type="text"
+                    className={`input mono${getError('kode') ? ' is-invalid' : ''}`}
+                    placeholder="Contoh: PTG01"
+                    value={values.kode}
+                    onChange={(e) => handleChange('kode', e.target.value.toUpperCase())}
+                    onBlur={() => markTouched('kode')}
+                    aria-invalid={Boolean(getError('kode'))}
+                    aria-describedby={getError('kode') ? 'reg-kode-error' : 'reg-kode-helper'}
+                  />
+                </FormField>
+              )}
 
               <FormField
                 id="reg-email"
@@ -362,82 +392,84 @@ export default function RegisterPage() {
               </FormField>
             </div>
 
-            <fieldset className="nested-fieldset">
-              <legend className="nested-legend">
-                <MapPin size={16} aria-hidden="true" />
-                <span>Alamat Domisili (State Bersarang: alamat.*)</span>
-              </legend>
+            {!isPetugasRole && (
+              <fieldset className="nested-fieldset">
+                <legend className="nested-legend">
+                  <MapPin size={16} aria-hidden="true" />
+                  <span>Alamat Domisili (State Bersarang: alamat.*)</span>
+                </legend>
 
-              <div className="form-grid-2">
-                <FormField
-                  id="reg-jalan"
-                  label="Jalan / Nomor Rumah"
-                  required
-                  error={getError('alamat.jalan')}
-                  className="span-2"
-                >
-                  <input
+                <div className="form-grid-2">
+                  <FormField
                     id="reg-jalan"
-                    type="text"
-                    className={`input${getError('alamat.jalan') ? ' is-invalid' : ''}`}
-                    placeholder="Contoh: Jl. Sudirman No. 123, RT 02/RW 04"
-                    value={values.alamat.jalan}
-                    onChange={(e) => handleNestedChange('alamat', 'jalan', e.target.value)}
-                    onBlur={() => markTouched('alamat.jalan')}
-                    aria-invalid={Boolean(getError('alamat.jalan'))}
-                    aria-describedby={getError('alamat.jalan') ? 'reg-jalan-error' : undefined}
-                  />
-                </FormField>
+                    label="Jalan / Nomor Rumah"
+                    required
+                    error={getError('alamat.jalan')}
+                    className="span-2"
+                  >
+                    <input
+                      id="reg-jalan"
+                      type="text"
+                      className={`input${getError('alamat.jalan') ? ' is-invalid' : ''}`}
+                      placeholder="Contoh: Jl. Sudirman No. 123, RT 02/RW 04"
+                      value={values.alamat.jalan}
+                      onChange={(e) => handleNestedChange('alamat', 'jalan', e.target.value)}
+                      onBlur={() => markTouched('alamat.jalan')}
+                      aria-invalid={Boolean(getError('alamat.jalan'))}
+                      aria-describedby={getError('alamat.jalan') ? 'reg-jalan-error' : undefined}
+                    />
+                  </FormField>
 
-                <FormField
-                  id="reg-kota"
-                  label="Kota / Kabupaten"
-                  required
-                  error={getError('alamat.kota')}
-                  helper="Tersimpan pada state values.alamat.kota"
-                >
-                  <input
+                  <FormField
                     id="reg-kota"
-                    type="text"
-                    className={`input${getError('alamat.kota') ? ' is-invalid' : ''}`}
-                    placeholder="Contoh: Palembang"
-                    value={values.alamat.kota}
-                    onChange={(e) => handleNestedChange('alamat', 'kota', e.target.value)}
-                    onBlur={() => markTouched('alamat.kota')}
-                    aria-invalid={Boolean(getError('alamat.kota'))}
-                    aria-describedby={
-                      getError('alamat.kota') ? 'reg-kota-error' : 'reg-kota-helper'
-                    }
-                  />
-                </FormField>
+                    label="Kota / Kabupaten"
+                    required
+                    error={getError('alamat.kota')}
+                    helper="Tersimpan pada state values.alamat.kota"
+                  >
+                    <input
+                      id="reg-kota"
+                      type="text"
+                      className={`input${getError('alamat.kota') ? ' is-invalid' : ''}`}
+                      placeholder="Contoh: Palembang"
+                      value={values.alamat.kota}
+                      onChange={(e) => handleNestedChange('alamat', 'kota', e.target.value)}
+                      onBlur={() => markTouched('alamat.kota')}
+                      aria-invalid={Boolean(getError('alamat.kota'))}
+                      aria-describedby={
+                        getError('alamat.kota') ? 'reg-kota-error' : 'reg-kota-helper'
+                      }
+                    />
+                  </FormField>
 
-                <FormField
-                  id="reg-kodepos"
-                  label="Kode Pos"
-                  required
-                  error={getError('alamat.kodePos')}
-                  helper="Tepat 5 digit angka."
-                >
-                  <input
+                  <FormField
                     id="reg-kodepos"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={5}
-                    className={`input mono${getError('alamat.kodePos') ? ' is-invalid' : ''}`}
-                    placeholder="Contoh: 30121"
-                    value={values.alamat.kodePos}
-                    onChange={(e) =>
-                      handleNestedChange('alamat', 'kodePos', e.target.value.replace(/\D/g, ''))
-                    }
-                    onBlur={() => markTouched('alamat.kodePos')}
-                    aria-invalid={Boolean(getError('alamat.kodePos'))}
-                    aria-describedby={
-                      getError('alamat.kodePos') ? 'reg-kodepos-error' : 'reg-kodepos-helper'
-                    }
-                  />
-                </FormField>
-              </div>
-            </fieldset>
+                    label="Kode Pos"
+                    required
+                    error={getError('alamat.kodePos')}
+                    helper="Tepat 5 digit angka."
+                  >
+                    <input
+                      id="reg-kodepos"
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={5}
+                      className={`input mono${getError('alamat.kodePos') ? ' is-invalid' : ''}`}
+                      placeholder="Contoh: 30121"
+                      value={values.alamat.kodePos}
+                      onChange={(e) =>
+                        handleNestedChange('alamat', 'kodePos', e.target.value.replace(/\D/g, ''))
+                      }
+                      onBlur={() => markTouched('alamat.kodePos')}
+                      aria-invalid={Boolean(getError('alamat.kodePos'))}
+                      aria-describedby={
+                        getError('alamat.kodePos') ? 'reg-kodepos-error' : 'reg-kodepos-helper'
+                      }
+                    />
+                  </FormField>
+                </div>
+              </fieldset>
+            )}
 
             <div>
               <label className="checkbox-row" htmlFor="reg-setuju">
@@ -510,10 +542,17 @@ export default function RegisterPage() {
                     {Object.keys(allErrors).length} field
                   </span>
                 </div>
-                <div className="config-row">
-                  <span className="config-key">State alamat.kota</span>
-                  <span className="config-val">{values.alamat.kota || '-'}</span>
-                </div>
+                {isPetugasRole ? (
+                  <div className="config-row">
+                    <span className="config-key">Kode Petugas</span>
+                    <span className="config-val mono">{values.kode || '-'}</span>
+                  </div>
+                ) : (
+                  <div className="config-row">
+                    <span className="config-key">State alamat.kota</span>
+                    <span className="config-val">{values.alamat.kota || '-'}</span>
+                  </div>
+                )}
                 <div className="config-row">
                   <span className="config-key">Status Form</span>
                   <span

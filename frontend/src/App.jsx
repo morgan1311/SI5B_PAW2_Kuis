@@ -25,7 +25,7 @@ export default function App() {
         <Route
           path="/pinjaman/tambah"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute requiredRole="anggota">
               <PinjamanFormPage />
             </ProtectedRoute>
           }
@@ -33,14 +33,28 @@ export default function App() {
         <Route
           path="/pinjaman/:id/edit"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute requiredRole="petugas">
               <PinjamanFormPage />
             </ProtectedRoute>
           }
         />
 
-        <Route path="/petugas" element={<PetugasListPage />} />
-        <Route path="/petugas/:id" element={<PetugasDetailPage />} />
+        <Route
+          path="/petugas"
+          element={
+            <ProtectedRoute requiredRole="petugas">
+              <PetugasListPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/petugas/:id"
+          element={
+            <ProtectedRoute requiredRole="petugas">
+              <PetugasDetailPage />
+            </ProtectedRoute>
+          }
+        />
 
         <Route
           path="/profil"

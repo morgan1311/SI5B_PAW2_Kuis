@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { petugasApi, pinjamanApi } from '@/services/api';
+import { isRequestCanceled, petugasApi, pinjamanApi } from '@/services/api';
 import { formatRupiah } from '@/utils/format';
 import { hasErrors, validatePetugasForm } from '@/utils/validation';
 import FormField from '@/components/FormField';
@@ -37,7 +37,7 @@ const INITIAL_PETUGAS_FORM = { kode: '', nama: '' };
 
 export default function PetugasListPage() {
   const navigate = useNavigate();
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { isAuthenticated, isPetugas } = useAuth();
 
   const [petugasList, setPetugasList] = useState([]);
   const [pinjamanList, setPinjamanList] = useState([]);
@@ -55,7 +55,7 @@ export default function PetugasListPage() {
   const [submitError, setSubmitError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
 
-  // Delete dialog (admin only)
+  // Delete dialog (petugas only)
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -67,13 +67,16 @@ export default function PetugasListPage() {
         petugasApi.getAll(signal),
         pinjamanApi.getAll({}, signal),
       ]);
+      if (signal?.aborted) return;
       setPetugasList(Array.isArray(petugasData) ? petugasData : []);
       setPinjamanList(Array.isArray(pinjamanData) ? pinjamanData : []);
     } catch (err) {
-      if (err.name === 'CanceledError' || err.name === 'AbortError') return;
+      if (signal?.aborted || isRequestCanceled(err)) return;
       setError(err.message || 'Gagal memuat daftar petugas.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
@@ -216,7 +219,7 @@ export default function PetugasListPage() {
           <h1 className="page-title">Daftar Petugas Koperasi</h1>
           <p className="page-description">
             Data referensi dari <code className="mono">GET /api/petugas</code> dengan CRUD
-            terproteksi JWT (<strong>hapus khusus Admin</strong>).
+            terproteksi JWT (<strong>hapus khusus Petugas</strong>).
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -254,13 +257,13 @@ export default function PetugasListPage() {
         </div>
       )}
 
-      {!isAdmin && (
+      {!isPetugas && (
         <div className="alert-box info" role="note">
           <Lock size={17} aria-hidden="true" />
           <span>
             {isAuthenticated
-              ? 'Tombol Hapus petugas hanya tersedia untuk akun dengan peran Admin.'
-              : 'Login diperlukan untuk menambah atau mengubah data petugas (hapus khusus Admin).'}
+              ? 'Tombol Hapus petugas hanya tersedia untuk akun dengan peran Petugas.'
+              : 'Login diperlukan untuk menambah atau mengubah data petugas (hapus khusus Petugas).'}
           </span>
         </div>
       )}
@@ -455,7 +458,7 @@ export default function PetugasListPage() {
                       <Pencil size={14} aria-hidden="true" />
                       <span>Edit</span>
                     </button>
-                    {isAdmin && (
+                    {isPetugas && (
                       <button
                         type="button"
                         className="btn btn-ghost-danger"

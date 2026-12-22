@@ -47,4 +47,23 @@ function requireRole(...allowedRoles) {
   };
 }
 
-module.exports = { verifyToken, requireRole, getJwtSecret };
+function optionalAuth(req, res, next) {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return next();
+  }
+
+  const token = authHeader.slice(7).trim();
+  if (!token) {
+    return next();
+  }
+
+  try {
+    req.user = jwt.verify(token, getJwtSecret());
+  } catch {
+    req.user = undefined;
+  }
+  return next();
+}
+
+module.exports = { verifyToken, optionalAuth, requireRole, getJwtSecret };

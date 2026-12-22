@@ -76,26 +76,37 @@ export function validateRegisterForm(values) {
     errors.peran = 'Pilih peran pengguna.';
   }
 
-  // Validasi state bersarang: alamat.*
-  const jalan = String(values.alamat?.jalan || '').trim();
-  if (!jalan) {
-    errors['alamat.jalan'] = 'Alamat jalan wajib diisi.';
-  } else if (jalan.length < 5) {
-    errors['alamat.jalan'] = 'Alamat jalan minimal 5 karakter.';
-  }
+  if (values.peran === 'petugas') {
+    const kode = String(values.kode || '').trim().toUpperCase();
+    if (!kode) {
+      errors.kode = 'Kode petugas wajib diisi.';
+    } else if (kode.length < 3) {
+      errors.kode = 'Kode petugas minimal 3 karakter (contoh: PTG01).';
+    } else if (!KODE_PETUGAS_REGEX.test(kode)) {
+      errors.kode = 'Kode hanya boleh huruf kapital, angka, dan tanda hubung (-).';
+    }
+  } else {
+    // Validasi state bersarang: alamat.* (khusus role anggota)
+    const jalan = String(values.alamat?.jalan || '').trim();
+    if (!jalan) {
+      errors['alamat.jalan'] = 'Alamat jalan wajib diisi.';
+    } else if (jalan.length < 5) {
+      errors['alamat.jalan'] = 'Alamat jalan minimal 5 karakter.';
+    }
 
-  const kota = String(values.alamat?.kota || '').trim();
-  if (!kota) {
-    errors['alamat.kota'] = 'Kota / kabupaten wajib diisi.';
-  } else if (kota.length < 3) {
-    errors['alamat.kota'] = 'Nama kota minimal 3 karakter.';
-  }
+    const kota = String(values.alamat?.kota || '').trim();
+    if (!kota) {
+      errors['alamat.kota'] = 'Kota / kabupaten wajib diisi.';
+    } else if (kota.length < 3) {
+      errors['alamat.kota'] = 'Nama kota minimal 3 karakter.';
+    }
 
-  const kodePos = String(values.alamat?.kodePos || '').trim();
-  if (!kodePos) {
-    errors['alamat.kodePos'] = 'Kode pos wajib diisi.';
-  } else if (!POSTAL_REGEX.test(kodePos)) {
-    errors['alamat.kodePos'] = 'Kode pos harus terdiri dari tepat 5 digit angka.';
+    const kodePos = String(values.alamat?.kodePos || '').trim();
+    if (!kodePos) {
+      errors['alamat.kodePos'] = 'Kode pos wajib diisi.';
+    } else if (!POSTAL_REGEX.test(kodePos)) {
+      errors['alamat.kodePos'] = 'Kode pos harus terdiri dari tepat 5 digit angka.';
+    }
   }
 
   if (!values.setujuSyarat) {
@@ -105,7 +116,8 @@ export function validateRegisterForm(values) {
   return errors;
 }
 
-export function validatePinjamanForm(values) {
+export function validatePinjamanForm(values, options = {}) {
+  const { validateStatus = false } = options;
   const errors = {};
 
   const noPinjaman = String(values.noPinjaman || '').trim();
@@ -134,9 +146,11 @@ export function validatePinjamanForm(values) {
     errors.jumlah = 'Jumlah pinjaman minimal Rp 100.000.';
   }
 
-  const allowedStatus = ['diajukan', 'disetujui', 'lunas'];
-  if (!values.status || !allowedStatus.includes(String(values.status).toLowerCase())) {
-    errors.status = 'Pilih status pinjaman yang valid.';
+  if (validateStatus) {
+    const allowedStatus = ['belum lunas', 'lunas'];
+    if (!values.status || !allowedStatus.includes(String(values.status).toLowerCase())) {
+      errors.status = 'Pilih status pinjaman yang valid (Belum Lunas / Lunas).';
+    }
   }
 
   if (!values.petugasId) {

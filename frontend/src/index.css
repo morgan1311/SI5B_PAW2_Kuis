@@ -1007,7 +1007,8 @@ code,
   justify-content: center;
 }
 
-.state-icon.loading {
+.state-icon.loading,
+.state-icon.brand {
   background: var(--brand-50);
   color: var(--brand-700);
 }
@@ -1399,12 +1400,6 @@ code,
   font-weight: 700;
   border: 1px solid transparent;
   white-space: nowrap;
-}
-
-.role-admin {
-  background: #fef3c7;
-  color: #92400e;
-  border-color: #fde68a;
 }
 
 .role-petugas {

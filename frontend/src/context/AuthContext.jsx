@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { AUTH_UNAUTHORIZED_EVENT, authApi } from '@/services/api';
+import { AUTH_UNAUTHORIZED_EVENT, authApi, isRequestCanceled } from '@/services/api';
 import {
   clearAuthStorage,
   getStoredUser,
@@ -47,6 +47,7 @@ export function AuthProvider({ children }) {
 
     try {
       const data = await authApi.me(signal);
+      if (signal?.aborted) return null;
       if (data?.user) {
         setStoredUser(data.user);
         setUser(data.user);
@@ -54,13 +55,15 @@ export function AuthProvider({ children }) {
       }
       return null;
     } catch (err) {
-      if (err.name === 'CanceledError' || err.name === 'AbortError') return null;
+      if (signal?.aborted || isRequestCanceled(err)) return null;
       if (err.status === 401) {
         logout('Sesi Anda tidak valid atau sudah berakhir. Silakan login kembali.');
       }
       return null;
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, [logout]);
 
@@ -113,7 +116,8 @@ export function AuthProvider({ children }) {
       loading,
       authNotice,
       isAuthenticated: Boolean(token && user),
-      isAdmin: Boolean(token && user && user.role === 'admin'),
+      isAnggota: Boolean(token && user && user.role === 'anggota'),
+      isPetugas: Boolean(token && user && user.role === 'petugas'),
       login,
       register,
       logout,

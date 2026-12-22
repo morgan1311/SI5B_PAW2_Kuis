@@ -12,7 +12,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { pinjamanApi } from '@/services/api';
+import { isRequestCanceled, pinjamanApi } from '@/services/api';
 import { formatDateTime, formatRupiah } from '@/utils/format';
 import StatusBadge from '@/components/StatusBadge';
 import LoadingState from '@/components/LoadingState';
@@ -23,15 +23,24 @@ export default function PinjamanDetailPage() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { isAdmin } = useAuth();
-  const flashMessage = location.state?.flashMessage;
+  const { isPetugas } = useAuth();
+  const [flashMessage, setFlashMessage] = useState(location.state?.flashMessage || null);
 
   const [pinjaman, setPinjaman] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [deleteError, setDeleteError] = useState(null);
+  const [confirmLunasOpen, setConfirmLunasOpen] = useState(false);
+  const [confirmingLunas, setConfirmingLunas] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    setFlashMessage(location.state?.flashMessage || null);
+    setDeleteError(null);
+    setConfirmLunasOpen(false);
+    setConfirmOpen(false);
+  }, [id, location.state?.flashMessage]);
 
   const loadDetail = useCallback(
     async (signal) => {
@@ -39,12 +48,15 @@ export default function PinjamanDetailPage() {
       setError(null);
       try {
         const data = await pinjamanApi.getById(id, signal);
+        if (signal?.aborted) return;
         setPinjaman(data);
       } catch (err) {
-        if (err.name === 'CanceledError' || err.name === 'AbortError') return;
+        if (signal?.aborted || isRequestCanceled(err)) return;
         setError(err.message || 'Gagal memuat detail pinjaman.');
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
     },
     [id]
@@ -55,6 +67,27 @@ export default function PinjamanDetailPage() {
     loadDetail(controller.signal);
     return () => controller.abort();
   }, [loadDetail]);
+
+  const handleConfirmLunas = async () => {
+    if (!pinjaman) return;
+    setConfirmingLunas(true);
+    setDeleteError(null);
+    setFlashMessage(null);
+    try {
+      const updated = await pinjamanApi.update(pinjaman._id, { status: 'lunas' });
+      setPinjaman((prev) => ({
+        ...prev,
+        status: updated?.status || 'lunas',
+      }));
+      setFlashMessage(`Status pinjaman ${pinjaman.noPinjaman} berhasil dikonfirmasi menjadi Lunas.`);
+      setConfirmLunasOpen(false);
+    } catch (err) {
+      setDeleteError(err.message || 'Gagal mengonfirmasi status pinjaman.');
+      setConfirmLunasOpen(false);
+    } finally {
+      setConfirmingLunas(false);
+    }
+  };
 
   const handleConfirmDelete = async () => {
     if (!pinjaman) return;
@@ -130,11 +163,24 @@ export default function PinjamanDetailPage() {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <StatusBadge status={pinjaman.status} />
-              <Link to={`/pinjaman/${pinjaman._id}/edit`} className="btn btn-secondary">
-                <Pencil size={15} aria-hidden="true" />
-                <span>Edit Pinjaman</span>
-              </Link>
-              {isAdmin && (
+              {isPetugas &&
+                String(pinjaman.status || '').trim().toLowerCase() !== 'lunas' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => setConfirmLunasOpen(true)}
+                  >
+                    <CheckCircle2 size={15} aria-hidden="true" />
+                    <span>Konfirmasi Lunas</span>
+                  </button>
+                )}
+              {isPetugas && (
+                <Link to={`/pinjaman/${pinjaman._id}/edit`} className="btn btn-secondary">
+                  <Pencil size={15} aria-hidden="true" />
+                  <span>Edit Pinjaman</span>
+                </Link>
+              )}
+              {isPetugas && (
                 <button
                   type="button"
                   className="btn btn-danger"
@@ -233,14 +279,16 @@ export default function PinjamanDetailPage() {
                           <dd className="kv-value">{pinjaman.petugasId.nama}</dd>
                         </div>
                       </dl>
-                      <Link
-                        to={`/petugas/${pinjaman.petugasId._id}`}
-                        className="btn btn-secondary"
-                        style={{ width: '100%' }}
-                      >
-                        <span>Lihat Profil Petugas</span>
-                        <ArrowRight size={16} aria-hidden="true" />
-                      </Link>
+                      {isPetugas && (
+                        <Link
+                          to={`/petugas/${pinjaman.petugasId._id}`}
+                          className="btn btn-secondary"
+                          style={{ width: '100%' }}
+                        >
+                          <span>Lihat Profil Petugas</span>
+                          <ArrowRight size={16} aria-hidden="true" />
+                        </Link>
+                      )}
                     </>
                   ) : (
                     <p className="state-message">Data petugas tidak tersedia.</p>
@@ -251,9 +299,22 @@ export default function PinjamanDetailPage() {
           </section>
 
           <ConfirmDialog
+            open={confirmLunasOpen}
+            title="Konfirmasi Status Lunas"
+            description={`Konfirmasi bahwa pinjaman ${pinjaman.noPinjaman} atas nama ${pinjaman.namaAnggota} sudah Lunas?`}
+            confirmLabel="Ya, Konfirmasi Lunas"
+            loadingLabel="Mengonfirmasi..."
+            tone="primary"
+            loading={confirmingLunas}
+            onConfirm={handleConfirmLunas}
+            onCancel={() => setConfirmLunasOpen(false)}
+          />
+
+          <ConfirmDialog
             open={confirmOpen}
             title="Hapus Data Pinjaman"
             description={`Apakah Anda yakin ingin menghapus transaksi ${pinjaman.noPinjaman} atas nama ${pinjaman.namaAnggota}?`}
+            loadingLabel="Menghapus..."
             loading={deleting}
             onConfirm={handleConfirmDelete}
             onCancel={() => setConfirmOpen(false)}

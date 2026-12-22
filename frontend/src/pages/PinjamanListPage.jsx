@@ -12,7 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { petugasApi, pinjamanApi } from '@/services/api';
+import { isRequestCanceled, petugasApi, pinjamanApi } from '@/services/api';
 import { formatDate, formatRupiah } from '@/utils/format';
 import StatusBadge from '@/components/StatusBadge';
 import LoadingState from '@/components/LoadingState';
@@ -22,7 +22,7 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 
 export default function PinjamanListPage() {
   const location = useLocation();
-  const { isAuthenticated, isAdmin } = useAuth();
+  const { user, isAuthenticated, isAnggota, isPetugas } = useAuth();
 
   const [pinjamanList, setPinjamanList] = useState([]);
   const [petugasList, setPetugasList] = useState([]);
@@ -34,6 +34,8 @@ export default function PinjamanListPage() {
 
   const [flashMessage, setFlashMessage] = useState(location.state?.flashMessage || null);
   const [actionError, setActionError] = useState(null);
+  const [confirmTarget, setConfirmTarget] = useState(null);
+  const [confirming, setConfirming] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -52,13 +54,16 @@ export default function PinjamanListPage() {
           ),
           petugasApi.getAll(signal),
         ]);
+        if (signal?.aborted) return;
         setPinjamanList(Array.isArray(pinjamanData) ? pinjamanData : []);
         setPetugasList(Array.isArray(petugasData) ? petugasData : []);
       } catch (err) {
-        if (err.name === 'CanceledError' || err.name === 'AbortError') return;
+        if (signal?.aborted || isRequestCanceled(err)) return;
         setError(err.message || 'Gagal mengambil daftar pinjaman.');
       } finally {
-        setLoading(false);
+        if (!signal?.aborted) {
+          setLoading(false);
+        }
       }
     },
     [statusFilter, sortOrder]
@@ -68,7 +73,7 @@ export default function PinjamanListPage() {
     const controller = new AbortController();
     loadData(controller.signal);
     return () => controller.abort();
-  }, [loadData]);
+  }, [loadData, user?.id, user?.role]);
 
   const petugasMap = useMemo(() => {
     const map = new Map();
@@ -106,6 +111,26 @@ export default function PinjamanListPage() {
     setKeyword('');
   };
 
+  const handleConfirmLunas = async () => {
+    if (!confirmTarget) return;
+    setConfirming(true);
+    setActionError(null);
+    setFlashMessage(null);
+    try {
+      await pinjamanApi.update(confirmTarget._id, { status: 'lunas' });
+      setFlashMessage(
+        `Status pinjaman ${confirmTarget.noPinjaman} (${confirmTarget.namaAnggota}) berhasil dikonfirmasi menjadi Lunas.`
+      );
+      setConfirmTarget(null);
+      await loadData();
+    } catch (err) {
+      setActionError(err.message || 'Gagal mengonfirmasi status pinjaman.');
+      setConfirmTarget(null);
+    } finally {
+      setConfirming(false);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -128,18 +153,33 @@ export default function PinjamanListPage() {
     <>
       <div className="page-header">
         <div>
-          <h1 className="page-title">Daftar Data Pinjaman</h1>
+          <h1 className="page-title">{isAnggota ? 'Pinjaman Saya' : 'Daftar Data Pinjaman'}</h1>
           <p className="page-description">
-            Data diambil melalui <strong>Axios</strong> dari{' '}
-            <code className="mono">GET /api/pinjaman</code>. Tambah &amp; Edit wajib login,
-            sedangkan <strong>Hapus khusus Admin</strong>.
+            {isAnggota ? (
+              <>
+                Menampilkan daftar pinjaman milik akun <strong>{user?.namaLengkap}</strong>.
+                Pengajuan baru otomatis berstatus <strong>Belum Lunas</strong>, dan hanya{' '}
+                <strong>Petugas</strong> yang dapat mengedit atau mengonfirmasi{' '}
+                <strong>Lunas</strong>.
+              </>
+            ) : (
+              <>
+                Data diambil melalui <strong>Axios</strong> dari{' '}
+                <code className="mono">GET /api/pinjaman</code>. Pengajuan pinjaman dilakukan oleh{' '}
+                <strong>Anggota</strong> (status otomatis <strong>Belum Lunas</strong>), sedangkan{' '}
+                <strong>Petugas</strong> dapat mengonfirmasi <strong>Lunas</strong>, mengedit, dan
+                menghapus data.
+              </>
+            )}
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <Link to="/pinjaman/tambah" className="btn btn-primary">
-            <Plus size={17} aria-hidden="true" />
-            <span>Tambah Pinjaman</span>
-          </Link>
+          {!isPetugas && (
+            <Link to="/pinjaman/tambah" className="btn btn-primary">
+              <Plus size={17} aria-hidden="true" />
+              <span>Tambah Pinjaman</span>
+            </Link>
+          )}
           <button
             type="button"
             className="btn btn-secondary"
@@ -166,13 +206,13 @@ export default function PinjamanListPage() {
         </div>
       )}
 
-      {!isAdmin && (
+      {!isPetugas && (
         <div className="alert-box info" role="note">
           <Lock size={17} aria-hidden="true" />
           <span>
             {isAuthenticated
-              ? 'Anda login bukan sebagai Admin — Anda dapat menambah dan mengubah data, namun tombol Hapus hanya tersedia untuk Admin.'
-              : 'Anda belum login — Anda dapat melihat daftar data. Masuk untuk menambah/mengedit data (hapus khusus Admin).'}
+              ? 'Anda login sebagai Anggota — hanya pinjaman milik Anda sendiri yang ditampilkan. Anda tidak dapat mengedit atau menghapus data pinjaman.'
+              : 'Anda belum login — masuk sebagai Anggota untuk mengajukan & melihat pinjaman sendiri, atau sebagai Petugas untuk konfirmasi/edit/hapus.'}
           </span>
         </div>
       )}
@@ -207,8 +247,7 @@ export default function PinjamanListPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
             >
               <option value="">Semua Status</option>
-              <option value="diajukan">Diajukan</option>
-              <option value="disetujui">Disetujui</option>
+              <option value="belum lunas">Belum Lunas</option>
               <option value="lunas">Lunas</option>
             </select>
           </div>
@@ -308,15 +347,22 @@ export default function PinjamanListPage() {
                       </td>
                       <td>
                         {petugasObj ? (
-                          <Link
-                            to={`/petugas/${petugasObj._id}`}
-                            style={{ color: 'var(--brand-700)' }}
-                          >
-                            <div className="cell-primary" style={{ color: 'var(--brand-700)' }}>
-                              {petugasObj.nama}
-                            </div>
-                            <div className="cell-sub mono">{petugasObj.kode}</div>
-                          </Link>
+                          isPetugas ? (
+                            <Link
+                              to={`/petugas/${petugasObj._id}`}
+                              style={{ color: 'var(--brand-700)' }}
+                            >
+                              <div className="cell-primary" style={{ color: 'var(--brand-700)' }}>
+                                {petugasObj.nama}
+                              </div>
+                              <div className="cell-sub mono">{petugasObj.kode}</div>
+                            </Link>
+                          ) : (
+                            <>
+                              <div className="cell-primary">{petugasObj.nama}</div>
+                              <div className="cell-sub mono">{petugasObj.kode}</div>
+                            </>
+                          )
                         ) : (
                           <span className="cell-sub mono">-</span>
                         )}
@@ -332,15 +378,30 @@ export default function PinjamanListPage() {
                             <Eye size={16} aria-hidden="true" />
                             <span>Detail</span>
                           </Link>
-                          <Link
-                            to={`/pinjaman/${item._id}/edit`}
-                            className="btn btn-ghost"
-                            aria-label={`Edit pinjaman ${item.noPinjaman}`}
-                          >
-                            <Pencil size={15} aria-hidden="true" />
-                            <span>Edit</span>
-                          </Link>
-                          {isAdmin && (
+                          {isPetugas &&
+                            String(item.status || '').trim().toLowerCase() !== 'lunas' && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost"
+                                style={{ color: 'var(--status-paid-fg)' }}
+                                onClick={() => setConfirmTarget(item)}
+                                aria-label={`Konfirmasi lunas pinjaman ${item.noPinjaman}`}
+                              >
+                                <CheckCircle2 size={15} aria-hidden="true" />
+                                <span>Konfirmasi</span>
+                              </button>
+                            )}
+                          {isPetugas && (
+                            <Link
+                              to={`/pinjaman/${item._id}/edit`}
+                              className="btn btn-ghost"
+                              aria-label={`Edit pinjaman ${item.noPinjaman}`}
+                            >
+                              <Pencil size={15} aria-hidden="true" />
+                              <span>Edit</span>
+                            </Link>
+                          )}
+                          {isPetugas && (
                             <button
                               type="button"
                               className="btn btn-ghost-danger"
@@ -363,6 +424,22 @@ export default function PinjamanListPage() {
       </section>
 
       <ConfirmDialog
+        open={Boolean(confirmTarget)}
+        title="Konfirmasi Status Lunas"
+        description={
+          confirmTarget
+            ? `Konfirmasi bahwa pinjaman ${confirmTarget.noPinjaman} atas nama ${confirmTarget.namaAnggota} sudah Lunas?`
+            : ''
+        }
+        confirmLabel="Ya, Konfirmasi Lunas"
+        loadingLabel="Mengonfirmasi..."
+        tone="primary"
+        loading={confirming}
+        onConfirm={handleConfirmLunas}
+        onCancel={() => setConfirmTarget(null)}
+      />
+
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Hapus Data Pinjaman"
         description={
@@ -370,6 +447,7 @@ export default function PinjamanListPage() {
             ? `Apakah Anda yakin ingin menghapus transaksi pinjaman ${deleteTarget.noPinjaman} atas nama ${deleteTarget.namaAnggota}? Tindakan ini permanen.`
             : ''
         }
+        loadingLabel="Menghapus..."
         loading={deleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}

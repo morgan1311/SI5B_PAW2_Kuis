@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const User = require('../models/userModel');
+const Petugas = require('../models/petugasModel');
 const { errorHttp } = require('../middlewares/errorHandler');
 const { getJwtSecret } = require('../middlewares/authMiddleware');
 
@@ -11,6 +12,7 @@ function signToken(user) {
       email: user.email,
       namaLengkap: user.namaLengkap,
       role: user.role,
+      ...(user.kode ? { kode: user.kode } : {}),
     },
     getJwtSecret(),
     { expiresIn: process.env.JWT_EXPIRES_IN || '1d' }
@@ -24,17 +26,18 @@ function formatUser(user) {
     email: user.email,
     noTelepon: user.noTelepon,
     role: user.role,
-    alamat: user.alamat,
+    kode: user.kode || null,
+    alamat: user.alamat || null,
     createdAt: user.createdAt,
   };
 }
 
 exports.register = async (req, res, next) => {
   try {
-    const { namaLengkap, email, noTelepon, password, peran, role, alamat } = req.body || {};
+    const { namaLengkap, email, noTelepon, password, peran, role, kode, alamat } = req.body || {};
 
-    if (!namaLengkap || !email || !noTelepon || !password || !alamat) {
-      return next(errorHttp(400, 'Semua field wajib (termasuk alamat) harus diisi.'));
+    if (!namaLengkap || !email || !noTelepon || !password) {
+      return next(errorHttp(400, 'Semua field wajib harus diisi.'));
     }
 
     if (String(password).length < 8) {
@@ -47,26 +50,80 @@ exports.register = async (req, res, next) => {
       return next(errorHttp(409, 'Alamat email sudah terdaftar. Gunakan email lain atau login.'));
     }
 
-    // Catatan akademik: role dipilih saat registrasi untuk memudahkan pengujian RBAC (hapus khusus admin).
-    // Pada lingkungan produksi, penetapan role 'admin' wajib dibatasi khusus oleh administrator server.
+    // Catatan akademik: role dipilih saat registrasi untuk memudahkan pengujian RBAC (akses penuh khusus petugas).
+    // Pada lingkungan produksi, penetapan role 'petugas' wajib dibatasi khusus oleh pengelola server.
     const requestedRole = String(role || peran || 'anggota').trim().toLowerCase();
-    const allowedRoles = ['anggota', 'petugas', 'admin'];
+    const allowedRoles = ['anggota', 'petugas'];
     const safeRole = allowedRoles.includes(requestedRole) ? requestedRole : 'anggota';
+    const trimmedNama = String(namaLengkap).trim();
+
+    let normalizedKode;
+    let sanitizedAlamat;
+    if (safeRole === 'petugas') {
+      normalizedKode = String(kode || '').trim().toUpperCase();
+      if (!normalizedKode) {
+        return next(errorHttp(400, 'Kode petugas wajib diisi untuk role petugas.'));
+      }
+      if (normalizedKode.length < 3 || !/^[A-Z0-9-]+$/.test(normalizedKode)) {
+        return next(
+          errorHttp(
+            400,
+            'Kode petugas minimal 3 karakter dan hanya boleh huruf kapital, angka, serta tanda hubung (-).'
+          )
+        );
+      }
+
+      const existingUserKode = await User.findOne({ kode: normalizedKode });
+      if (existingUserKode) {
+        return next(errorHttp(409, `Kode petugas "${normalizedKode}" sudah digunakan oleh akun lain.`));
+      }
+
+      const existingPetugas = await Petugas.findOne({ kode: normalizedKode });
+      if (existingPetugas) {
+        return next(
+          errorHttp(409, `Kode petugas "${normalizedKode}" sudah terdaftar di data petugas.`)
+        );
+      }
+    } else {
+      const jalan = String(alamat?.jalan || '').trim();
+      const kota = String(alamat?.kota || '').trim();
+      const kodePos = String(alamat?.kodePos || '').trim();
+      if (!jalan || !kota || !kodePos) {
+        return next(
+          errorHttp(400, 'Alamat lengkap (jalan, kota, dan kode pos) wajib diisi untuk anggota.')
+        );
+      }
+      sanitizedAlamat = { jalan, kota, kodePos };
+    }
 
     const hashedPassword = await bcrypt.hash(String(password), 10);
 
-    const user = await User.create({
-      namaLengkap: String(namaLengkap).trim(),
+    const userData = {
+      namaLengkap: trimmedNama,
       email: normalizedEmail,
       noTelepon: String(noTelepon).trim(),
       password: hashedPassword,
       role: safeRole,
-      alamat: {
-        jalan: String(alamat.jalan || '').trim(),
-        kota: String(alamat.kota || '').trim(),
-        kodePos: String(alamat.kodePos || '').trim(),
-      },
-    });
+    };
+
+    if (normalizedKode) {
+      userData.kode = normalizedKode;
+    }
+    if (sanitizedAlamat) {
+      userData.alamat = sanitizedAlamat;
+    }
+
+    const user = await User.create(userData);
+
+    // Sinkronkan akun petugas ke koleksi `petugas` di MongoDB agar langsung tampil di /petugas & dropdown pinjaman
+    if (safeRole === 'petugas') {
+      try {
+        await Petugas.create({ kode: normalizedKode, nama: trimmedNama });
+      } catch (petugasErr) {
+        await User.findByIdAndDelete(user._id);
+        return next(petugasErr);
+      }
+    }
 
     const token = signToken(user);
 

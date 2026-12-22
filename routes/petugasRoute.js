@@ -5,8 +5,8 @@ const { verifyToken, requireRole } = require('../middlewares/authMiddleware');
 
 router.get('/', petugasController.getAll);
 router.get('/:id', petugasController.getById);
-router.post('/', verifyToken, petugasController.create);
-router.put('/:id', verifyToken, petugasController.update);
-router.delete('/:id', verifyToken, requireRole('admin'), petugasController.remove);
+router.post('/', verifyToken, requireRole('petugas'), petugasController.create);
+router.put('/:id', verifyToken, requireRole('petugas'), petugasController.update);
+router.delete('/:id', verifyToken, requireRole('petugas'), petugasController.remove);
 
 module.exports = router;

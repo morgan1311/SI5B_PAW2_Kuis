@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import {
   ArrowRight,
   Banknote,
@@ -11,8 +11,9 @@ import {
   Settings2,
   Users,
 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { env } from '@/config/env';
-import { petugasApi, pinjamanApi } from '@/services/api';
+import { isRequestCanceled, petugasApi, pinjamanApi } from '@/services/api';
 import { formatDate, formatRupiah } from '@/utils/format';
 import StatCard from '@/components/StatCard';
 import StatusBadge from '@/components/StatusBadge';
@@ -21,6 +22,7 @@ import ErrorState from '@/components/ErrorState';
 import EmptyState from '@/components/EmptyState';
 
 export default function DashboardPage() {
+  const { isAnggota, isPetugas, loading: authLoading } = useAuth();
   const [pinjamanList, setPinjamanList] = useState([]);
   const [petugasList, setPetugasList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -34,21 +36,25 @@ export default function DashboardPage() {
         pinjamanApi.getAll({}, signal),
         petugasApi.getAll(signal),
       ]);
+      if (signal?.aborted) return;
       setPinjamanList(Array.isArray(pinjamanData) ? pinjamanData : []);
       setPetugasList(Array.isArray(petugasData) ? petugasData : []);
     } catch (err) {
-      if (err.name === 'CanceledError' || err.name === 'AbortError') return;
+      if (signal?.aborted || isRequestCanceled(err)) return;
       setError(err.message || 'Gagal mengambil data ringkasan dari API.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    if (authLoading || isAnggota) return undefined;
     const controller = new AbortController();
     fetchOverview(controller.signal);
     return () => controller.abort();
-  }, [fetchOverview]);
+  }, [fetchOverview, authLoading, isAnggota]);
 
   const stats = useMemo(() => {
     const totalPinjaman = pinjamanList.length;
@@ -59,12 +65,11 @@ export default function DashboardPage() {
     const byStatus = pinjamanList.reduce(
       (acc, item) => {
         const key = String(item.status || '').trim().toLowerCase();
-        if (key === 'disetujui') acc.disetujui += 1;
-        else if (key === 'lunas') acc.lunas += 1;
-        else if (key === 'diajukan') acc.diajukan += 1;
+        if (key === 'lunas') acc.lunas += 1;
+        else acc.belumLunas += 1;
         return acc;
       },
-      { diajukan: 0, disetujui: 0, lunas: 0 }
+      { belumLunas: 0, lunas: 0 }
     );
 
     return {
@@ -94,6 +99,10 @@ export default function DashboardPage() {
     return Math.round((count / stats.totalPinjaman) * 100);
   };
 
+  if (!authLoading && isAnggota) {
+    return <Navigate to="/pinjaman" replace />;
+  }
+
   return (
     <>
       <section className="hero-banner">
@@ -107,10 +116,12 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className="hero-actions">
-          <Link to="/pinjaman/tambah" className="btn btn-light">
-            <FilePlus2 size={17} aria-hidden="true" />
-            <span>Tambah Pinjaman</span>
-          </Link>
+          {!isPetugas && (
+            <Link to="/pinjaman/tambah" className="btn btn-light">
+              <FilePlus2 size={17} aria-hidden="true" />
+              <span>Tambah Pinjaman</span>
+            </Link>
+          )}
           <Link to="/pinjaman" className="btn btn-outline-light">
             <Landmark size={17} aria-hidden="true" />
             <span>Lihat Data</span>
@@ -148,7 +159,7 @@ export default function DashboardPage() {
             <StatCard
               label="Total Transaksi Pinjaman"
               value={stats.totalPinjaman}
-              helper={`${stats.byStatus.diajukan} diajukan menunggu proses`}
+              helper={`${stats.byStatus.belumLunas} belum lunas`}
               icon={FileSpreadsheet}
               tone="brand"
             />
@@ -160,9 +171,9 @@ export default function DashboardPage() {
               tone="blue"
             />
             <StatCard
-              label="Disetujui &amp; Lunas"
-              value={stats.byStatus.disetujui + stats.byStatus.lunas}
-              helper={`${stats.byStatus.disetujui} disetujui • ${stats.byStatus.lunas} lunas`}
+              label="Pinjaman Lunas"
+              value={stats.byStatus.lunas}
+              helper={`${stats.byStatus.lunas} lunas • ${stats.byStatus.belumLunas} belum lunas`}
               icon={CheckCircle2}
               tone="green"
             />
@@ -268,21 +279,6 @@ export default function DashboardPage() {
                   <div className="status-summary-list">
                     <div className="status-bar-row">
                       <div className="status-bar-meta">
-                        <span>Disetujui</span>
-                        <strong>
-                          {stats.byStatus.disetujui} ({getPercentage(stats.byStatus.disetujui)}%)
-                        </strong>
-                      </div>
-                      <div className="status-bar-track">
-                        <div
-                          className="status-bar-fill approved"
-                          style={{ width: `${getPercentage(stats.byStatus.disetujui)}%` }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="status-bar-row">
-                      <div className="status-bar-meta">
                         <span>Lunas</span>
                         <strong>
                           {stats.byStatus.lunas} ({getPercentage(stats.byStatus.lunas)}%)
@@ -298,15 +294,15 @@ export default function DashboardPage() {
 
                     <div className="status-bar-row">
                       <div className="status-bar-meta">
-                        <span>Diajukan</span>
+                        <span>Belum Lunas</span>
                         <strong>
-                          {stats.byStatus.diajukan} ({getPercentage(stats.byStatus.diajukan)}%)
+                          {stats.byStatus.belumLunas} ({getPercentage(stats.byStatus.belumLunas)}%)
                         </strong>
                       </div>
                       <div className="status-bar-track">
                         <div
                           className="status-bar-fill pending"
-                          style={{ width: `${getPercentage(stats.byStatus.diajukan)}%` }}
+                          style={{ width: `${getPercentage(stats.byStatus.belumLunas)}%` }}
                         />
                       </div>
                     </div>

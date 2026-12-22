@@ -41,33 +41,17 @@ export function formatDateTime(value) {
 export function getStatusMeta(status) {
   const normalized = String(status || '').trim().toLowerCase();
 
-  switch (normalized) {
-    case 'disetujui':
-      return {
-        label: 'Disetujui',
-        variant: 'approved',
-      };
-    case 'lunas':
-      return {
-        label: 'Lunas',
-        variant: 'paid',
-      };
-    case 'diajukan':
-      return {
-        label: 'Diajukan',
-        variant: 'pending',
-      };
-    case 'ditolak':
-      return {
-        label: 'Ditolak',
-        variant: 'rejected',
-      };
-    default:
-      return {
-        label: status || 'Tidak diketahui',
-        variant: 'neutral',
-      };
+  if (normalized === 'lunas') {
+    return {
+      label: 'Lunas',
+      variant: 'paid',
+    };
   }
+
+  return {
+    label: 'Belum Lunas',
+    variant: 'pending',
+  };
 }
 
 export function truncateId(id) {
