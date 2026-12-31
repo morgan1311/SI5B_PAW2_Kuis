@@ -17,7 +17,7 @@ import FormField from '@/components/FormField';
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, isAuthenticated, authNotice, clearAuthNotice } = useAuth();
+  const { login, authNotice, clearAuthNotice } = useAuth();
 
   const [values, setValues] = useState({
     email: location.state?.email || '',
@@ -29,15 +29,8 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState(null);
 
-  const redirectTo = location.state?.from?.pathname || '/';
   const redirectMessage = location.state?.message;
   const successMessage = location.state?.flashMessage;
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(redirectTo, { replace: true });
-    }
-  }, [isAuthenticated, navigate, redirectTo]);
 
   useEffect(() => {
     return () => {
@@ -57,11 +50,19 @@ export default function LoginPage() {
 
     setSubmitting(true);
     try {
-      await login({
+      const data = await login({
         email: values.email.trim().toLowerCase(),
         password: values.password,
       });
-      navigate(redirectTo, { replace: true });
+      const defaultPath = data?.user?.role === 'anggota' ? '/pinjaman' : '/';
+      const fromPath = location.state?.from?.pathname;
+      const targetPath =
+        data?.user?.role === 'anggota'
+          ? fromPath === '/pinjaman/tambah' || fromPath === '/profil'
+            ? fromPath
+            : defaultPath
+          : fromPath || defaultPath;
+      navigate(targetPath, { replace: true });
     } catch (err) {
       setServerError(err.message || 'Gagal login. Periksa kembali email dan kata sandi Anda.');
     } finally {
@@ -201,8 +202,8 @@ export default function LoginPage() {
             <div className="card-body">
               <div className="config-list">
                 <div className="config-row">
-                  <span className="config-key">Tamu (Belum Login)</span>
-                  <span className="config-val">Lihat daftar data saja</span>
+                  <span className="config-key">Belum Login</span>
+                  <span className="config-val">Wajib masuk / daftar akun</span>
                 </div>
                 <div className="config-row">
                   <span className="config-key">Anggota (User)</span>

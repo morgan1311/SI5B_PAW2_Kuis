@@ -174,7 +174,7 @@ export default function PinjamanListPage() {
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          {!isPetugas && (
+          {isAnggota && (
             <Link to="/pinjaman/tambah" className="btn btn-primary">
               <Plus size={17} aria-hidden="true" />
               <span>Tambah Pinjaman</span>

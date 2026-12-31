@@ -9,21 +9,30 @@ export default function ProtectedRoute({ children, requiredRole }) {
 
   if (loading) {
     return (
-      <section className="card">
-        <LoadingState message="Memverifikasi sesi JWT Anda..." />
-      </section>
+      <div className="main-area" style={{ minHeight: '100vh', justifyContent: 'center' }}>
+        <main className="page-content" style={{ maxWidth: '520px', width: '100%', margin: '0 auto' }}>
+          <section className="card">
+            <LoadingState message="Memverifikasi sesi JWT Anda..." />
+          </section>
+        </main>
+      </div>
     );
   }
 
   if (!isAuthenticated) {
+    const isRootVisit = location.pathname === '/';
     return (
       <Navigate
         to="/login"
         replace
-        state={{
-          from: location,
-          message: 'Halaman ini wajib login. Silakan masuk terlebih dahulu.',
-        }}
+        state={
+          isRootVisit
+            ? undefined
+            : {
+                from: location,
+                message: 'Silakan masuk atau registrasi akun terlebih dahulu untuk mengakses halaman ini.',
+              }
+        }
       />
     );
   }
@@ -40,9 +49,14 @@ export default function ProtectedRoute({ children, requiredRole }) {
             Akun Anda memiliki peran <strong>{user?.role}</strong> dan tidak memiliki izin
             untuk mengakses halaman ini.
           </p>
-          <Link to="/" className="btn btn-primary">
+          <Link
+            to={user?.role === 'anggota' ? '/pinjaman' : '/'}
+            className="btn btn-primary"
+          >
             <Home size={16} aria-hidden="true" />
-            <span>Kembali ke Beranda</span>
+            <span>
+              {user?.role === 'anggota' ? 'Kembali ke Pinjaman Saya' : 'Kembali ke Beranda'}
+            </span>
           </Link>
         </div>
       </section>

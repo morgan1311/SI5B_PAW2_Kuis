@@ -99,7 +99,7 @@ export default function Layout() {
             </NavLink>
           ))}
 
-          {!isPetugas && (
+          {isAnggota && (
             <>
               <span className="nav-section-label" style={{ marginTop: '10px' }}>
                 Ajukan Pinjaman (Anggota)

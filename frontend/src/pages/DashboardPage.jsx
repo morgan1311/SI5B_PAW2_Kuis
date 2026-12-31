@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Banknote,
   CheckCircle2,
-  FilePlus2,
   FileSpreadsheet,
   Landmark,
   RefreshCw,
@@ -22,7 +21,7 @@ import ErrorState from '@/components/ErrorState';
 import EmptyState from '@/components/EmptyState';
 
 export default function DashboardPage() {
-  const { isAnggota, isPetugas, loading: authLoading } = useAuth();
+  const { isAnggota, loading: authLoading } = useAuth();
   const [pinjamanList, setPinjamanList] = useState([]);
   const [petugasList, setPetugasList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -116,12 +115,6 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className="hero-actions">
-          {!isPetugas && (
-            <Link to="/pinjaman/tambah" className="btn btn-light">
-              <FilePlus2 size={17} aria-hidden="true" />
-              <span>Tambah Pinjaman</span>
-            </Link>
-          )}
           <Link to="/pinjaman" className="btn btn-outline-light">
             <Landmark size={17} aria-hidden="true" />
             <span>Lihat Data</span>
@@ -204,7 +197,7 @@ export default function DashboardPage() {
               {recentPinjaman.length === 0 ? (
                 <EmptyState
                   title="Belum Ada Transaksi Pinjaman"
-                  message="Endpoint /api/pinjaman mengembalikan daftar kosong. Tambahkan data melalui API untuk melihatnya di sini."
+                  message="Belum ada pengajuan pinjaman dari anggota yang tersimpan pada basis data."
                 />
               ) : (
                 <div className="table-wrap">

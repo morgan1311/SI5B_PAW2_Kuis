@@ -1,4 +1,5 @@
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import AuthLayout from '@/components/AuthLayout';
 import Layout from '@/components/Layout';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import DashboardPage from '@/pages/DashboardPage';
@@ -15,10 +16,21 @@ import NotFoundPage from '@/pages/NotFoundPage';
 export default function App() {
   return (
     <Routes>
-      <Route element={<Layout />}>
-        <Route path="/" element={<DashboardPage />} />
+      {/* Halaman autentikasi (ditampilkan sebelum masuk ke aplikasi utama) */}
+      <Route element={<AuthLayout />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+      </Route>
+
+      {/* Seluruh isi aplikasi wajib login terlebih dahulu */}
+      <Route
+        element={
+          <ProtectedRoute>
+            <Layout />
+          </ProtectedRoute>
+        }
+      >
+        <Route path="/" element={<DashboardPage />} />
 
         <Route path="/pinjaman" element={<PinjamanListPage />} />
         <Route path="/pinjaman/:id" element={<PinjamanDetailPage />} />
@@ -56,17 +68,12 @@ export default function App() {
           }
         />
 
-        <Route
-          path="/profil"
-          element={
-            <ProtectedRoute>
-              <ProfilePage />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/profil" element={<ProfilePage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>
+
+      <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );
 }

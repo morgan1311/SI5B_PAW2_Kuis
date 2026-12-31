@@ -127,7 +127,8 @@ export default function RegisterPage() {
       const response = await register(payload);
       setRegisteredData(response.user || payload);
       if (response.token) {
-        navigate('/profil', { replace: true });
+        const defaultPath = response.user?.role === 'anggota' ? '/pinjaman' : '/';
+        navigate(defaultPath, { replace: true });
       }
     } catch (err) {
       setServerError(err.message || 'Gagal mendaftarkan akun ke server.');
